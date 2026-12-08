@@ -1,0 +1,61 @@
+/* 登录 / 注册页共用样式 */
+.auth-page {
+  width: min(100%, 720px);
+  height: 100vh;
+  height: 100dvh;
+  margin: 0 auto;
+  overflow-y: auto;
+  background: #f5f7fa;
+  box-shadow: 0 0 30px rgb(31 41 55 / 6%);
+  overscroll-behavior: contain;
+}
+
+.auth-header {
+  padding: calc(40px + env(safe-area-inset-top)) 24px 56px;
+  color: #fff;
+  background: linear-gradient(135deg, #1989fa, #4f7cff);
+}
+
+.auth-header h1 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+}
+
+.auth-header p {
+  margin: 8px 0 0;
+  color: rgb(255 255 255 / 78%);
+  font-size: 13px;
+}
+
+.auth-card {
+  margin: -32px 16px 0;
+  padding: 12px 0 20px;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 6px 20px rgb(31 41 55 / 8%);
+  overflow: hidden;
+}
+
+.auth-actions {
+  padding: 20px 16px 0;
+}
+
+.auth-footer {
+  padding: 18px 16px calc(24px + env(safe-area-inset-bottom));
+  color: #6b7280;
+  font-size: 13px;
+  text-align: center;
+}
+
+.auth-footer a {
+  color: #1989fa;
+  text-decoration: none;
+}
+
+@media (min-width: 721px) {
+  .auth-page {
+    border-right: 1px solid #ebedf0;
+    border-left: 1px solid #ebedf0;
+  }
+}
