@@ -1,0 +1,21 @@
+package account.ai;
+
+import org.mybatis.spring.annotation.MapperScan;
+import org.springframework.ai.model.openai.autoconfigure.*;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+
+@SpringBootApplication(exclude = {
+        OpenAiAudioSpeechAutoConfiguration.class,
+        OpenAiAudioTranscriptionAutoConfiguration.class,
+        OpenAiChatAutoConfiguration.class,
+        OpenAiEmbeddingAutoConfiguration.class,
+        OpenAiImageAutoConfiguration.class,
+        OpenAiModerationAutoConfiguration.class
+})
+@MapperScan("account.ai.dao")
+public class AccountAiApplication {
+    public static void main(String[] args) {
+        SpringApplication.run(AccountAiApplication.class, args);
+    }
+}

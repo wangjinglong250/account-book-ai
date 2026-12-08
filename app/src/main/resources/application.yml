@@ -1,0 +1,36 @@
+spring:
+  application:
+    name: account-book-app
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/account_book}
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD:123456}
+  flyway:
+    enabled: true
+  ai:
+    # 禁用自动重试机制，让异常立即返回
+    retry:
+      max-attempts: 1  # 不重试，失败立即返回
+      on-client-errors: false
+
+server:
+  port: ${SERVER_PORT:8810}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+redisson:
+  address: ${REDIS_URL:redis://localhost:6379}
