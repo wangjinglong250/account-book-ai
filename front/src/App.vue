@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import ChatPage from './views/ChatPage.vue'
+import { RouterView } from 'vue-router'
 </script>
 
 <template>
-  <ChatPage />
+  <RouterView />
 </template>

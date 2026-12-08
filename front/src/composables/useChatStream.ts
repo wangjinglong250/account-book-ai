@@ -134,6 +134,13 @@ export function useChatStream() {
         credentials: chatConfig.withCredentials ? 'include' : 'same-origin',
         body: JSON.stringify(payload),
       })
+      if (response.status === 401) {
+        // 登录态失效：停止重连提示，引导用户重新登录
+        updateStatus('failed')
+        connectionState.value = 'error'
+        connectionError.value = '登录状态已失效，请重新登录'
+        return false
+      }
       if (!response.ok) throw new Error(`HTTP ${response.status}`)
       updateStatus('sent')
       return true

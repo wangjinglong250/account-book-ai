@@ -15,6 +15,9 @@ spring:
 
 server:
   port: ${SERVER_PORT:8810}
+  servlet:
+    session:
+      timeout: 12h
 
 management:
   endpoints:
