@@ -10,6 +10,8 @@ import account.ai.model.dto.RegisterRequest;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -24,6 +26,8 @@ import java.util.List;
 /** 注册、登录与会话建立 */
 @Service
 public class AuthService {
+
+    private static final Logger log = LoggerFactory.getLogger(AuthService.class);
 
     private final UserMapper userMapper;
     private final PasswordEncoder passwordEncoder;
@@ -71,6 +75,8 @@ public class AuthService {
         }
 
         startSession(user, servletRequest, servletResponse);
+        log.info("用户注册成功: userId={}, userName={}, mobile={}",
+                user.getId(), userName, maskMobile(mobile));
         return AuthUserResponse.from(user);
     }
 
@@ -87,6 +93,8 @@ public class AuthService {
         }
 
         startSession(user, servletRequest, servletResponse);
+        log.info("用户登录成功: userId={}, userName={}, mobile={}",
+                user.getId(), user.getUserName(), maskMobile(user.getMobile()));
         return AuthUserResponse.from(user);
     }
 
@@ -94,6 +102,14 @@ public class AuthService {
         if (!captchaService.validate(captchaId, captchaAnswer)) {
             throw new BizException("CAPTCHA_INVALID", "验证码错误或已失效，请刷新后重试", HttpStatus.BAD_REQUEST);
         }
+    }
+
+    /** 日志中的手机号仅保留前三位和后四位 */
+    private static String maskMobile(String mobile) {
+        if (mobile == null || mobile.length() < 7) {
+            return "***";
+        }
+        return mobile.substring(0, 3) + "****" + mobile.substring(mobile.length() - 4);
     }
 
     /** 写入 SecurityContext 并持久化到会话，同时防止会话固定攻击 */

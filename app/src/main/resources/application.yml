@@ -37,3 +37,15 @@ springdoc:
 
 redisson:
   address: ${REDIS_URL:redis://localhost:6379}
+
+# MyBatis SQL 交由 SLF4J/Logback 输出，Mapper 包的 DEBUG 日志包含 SQL、参数和结果
+mybatis-plus:
+  configuration:
+    log-impl: org.apache.ibatis.logging.slf4j.Slf4jImpl
+
+# Spring Boot 默认使用 SLF4J + Logback，可通过环境变量调整业务日志级别
+logging:
+  level:
+    root: INFO
+    account.ai: ${APP_LOG_LEVEL:INFO}
+    account.ai.dao: ${SQL_LOG_LEVEL:DEBUG}

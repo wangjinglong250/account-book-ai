@@ -1,16 +1,14 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
 import { Button as VanButton, Empty as VanEmpty, Field as VanField, Loading as VanLoading, Tag as VanTag } from 'vant'
 import { useAuth } from '../composables/useAuth'
 import { useChatStream } from '../composables/useChatStream'
+import AppMenuButton from '../components/AppMenuButton.vue'
 import type { ChatMessage, ConnectionState } from '../types/chat'
 
-const router = useRouter()
-const { user, logout } = useAuth()
+const { user } = useAuth()
 const draft = ref('')
 const sending = ref(false)
-const loggingOut = ref(false)
 const messageList = ref<HTMLElement | null>(null)
 const { messages, connectionState, connectionError, connect, reconnect, sendMessage } = useChatStream()
 
@@ -64,17 +62,6 @@ function handleKeydown(event: KeyboardEvent) {
   }
 }
 
-async function handleLogout() {
-  if (loggingOut.value) return
-  loggingOut.value = true
-  try {
-    await logout()
-    await router.replace('/login')
-  } finally {
-    loggingOut.value = false
-  }
-}
-
 watch(() => messages.value.length, scrollToBottom)
 onMounted(connect)
 </script>
@@ -82,14 +69,16 @@ onMounted(connect)
 <template>
   <main class="chat-page">
     <header class="chat-header">
-      <div>
-        <h1>AI 记账助手</h1>
-        <p>{{ user ? `${user.userName}，` : '' }}描述你的收支，我来帮你整理</p>
+      <div class="chat-header-left">
+        <AppMenuButton class="chat-menu-button" />
+        <div class="chat-title">
+          <h1>AI 记账助手</h1>
+          <p>{{ user ? `${user.userName}，` : '' }}描述你的收支，我来帮你整理</p>
+        </div>
       </div>
       <div class="connection-status">
         <VanLoading v-if="isConnecting" size="14" color="#ed6a0c" />
         <VanTag :type="stateType" round>{{ stateLabels[connectionState] }}</VanTag>
-        <button type="button" class="logout-button" :disabled="loggingOut" @click="handleLogout">退出</button>
       </div>
     </header>
 
@@ -177,8 +166,20 @@ onMounted(connect)
   font-size: 12px;
 }
 
-.chat-header > div:first-child {
+.chat-header-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   min-width: 0;
+}
+
+.chat-title {
+  min-width: 0;
+}
+
+.chat-menu-button {
+  color: #fff;
+  background: rgb(255 255 255 / 14%);
 }
 
 .connection-status {
@@ -186,22 +187,6 @@ onMounted(connect)
   flex-shrink: 0;
   align-items: center;
   gap: 6px;
-}
-
-.logout-button {
-  padding: 3px 10px;
-  border: 1px solid rgb(255 255 255 / 60%);
-  border-radius: 999px;
-  color: #fff;
-  background: transparent;
-  font-size: 12px;
-  line-height: 1.4;
-  cursor: pointer;
-}
-
-.logout-button:disabled {
-  opacity: 0.6;
-  cursor: wait;
 }
 
 .connection-notice {

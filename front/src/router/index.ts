@@ -15,9 +15,25 @@ const router = createRouter({
   routes: [
     {
       path: '/',
-      name: 'chat',
-      component: () => import('../views/ChatPage.vue'),
+      component: () => import('../layouts/MainLayout.vue'),
       meta: { requiresAuth: true },
+      children: [
+        {
+          path: '',
+          name: 'chat',
+          component: () => import('../views/ChatPage.vue'),
+        },
+        {
+          path: 'profile',
+          name: 'profile',
+          component: () => import('../views/ProfilePage.vue'),
+        },
+        {
+          path: 'settings',
+          name: 'settings',
+          component: () => import('../views/SettingsPage.vue'),
+        },
+      ],
     },
     {
       path: '/login',
