@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { Button as VanButton, Empty as VanEmpty, Field as VanField, Loading as VanLoading, Tag as VanTag } from 'vant'
+import { Button as VanButton, Field as VanField, Loading as VanLoading, Tag as VanTag } from 'vant'
 import { useAuth } from '../composables/useAuth'
 import { useChatStream } from '../composables/useChatStream'
 import AppMenuButton from '../components/AppMenuButton.vue'
@@ -32,20 +32,44 @@ const stateType = computed(() => {
 const isConnecting = computed(() => ['connecting', 'reconnecting'].includes(connectionState.value))
 const canReconnect = computed(() => ['error', 'closed', 'reconnecting'].includes(connectionState.value))
 
+/** 空态示例，点击直接发送 */
+const samples = ['午餐 28 元', '打车 15 元', '工资 8000 元']
+
+/** 快捷指令，点击填入输入框 */
+const quickActions = [
+  { label: '记一笔', text: '帮我记一笔：' },
+  { label: '本月支出', text: '查询我本月的支出' },
+  { label: '预算提醒', text: '我的预算还剩多少' },
+]
+
 async function scrollToBottom() {
   await nextTick()
   if (messageList.value) messageList.value.scrollTop = messageList.value.scrollHeight
 }
 
-async function handleSend() {
-  const content = draft.value.trim()
+async function submit(content: string) {
   if (!content || sending.value) return
 
-  draft.value = ''
   sending.value = true
   await sendMessage(content)
   sending.value = false
   await scrollToBottom()
+}
+
+async function handleSend() {
+  const content = draft.value.trim()
+  if (!content) return
+
+  draft.value = ''
+  await submit(content)
+}
+
+async function handleSample(content: string) {
+  await submit(content)
+}
+
+function applyQuick(text: string) {
+  draft.value = text
 }
 
 async function retry(message: ChatMessage) {
@@ -88,7 +112,27 @@ onMounted(connect)
     </div>
 
     <section ref="messageList" class="message-list" aria-live="polite">
-      <VanEmpty v-if="messages.length === 0" description="还没有消息，开始记录第一笔收支吧" />
+      <div v-if="messages.length === 0" class="welcome-card">
+        <div class="welcome-top">
+          <span class="welcome-icon">AI</span>
+          <div class="welcome-text">
+            <h2>今天想记点什么？</h2>
+            <p>直接说出金额和用途即可</p>
+          </div>
+        </div>
+        <div class="welcome-samples">
+          <button
+            v-for="sample in samples"
+            :key="sample"
+            type="button"
+            class="welcome-sample"
+            :disabled="sending"
+            @click="handleSample(sample)"
+          >
+            {{ sample }}
+          </button>
+        </div>
+      </div>
 
       <article
         v-for="message in messages"
@@ -105,6 +149,18 @@ onMounted(connect)
         </div>
       </article>
     </section>
+
+    <div class="quick-actions" aria-label="快捷指令">
+      <button
+        v-for="action in quickActions"
+        :key="action.label"
+        type="button"
+        class="quick-chip"
+        @click="applyQuick(action.text)"
+      >
+        {{ action.label }}
+      </button>
+    </div>
 
     <footer class="composer">
       <VanField
@@ -210,6 +266,75 @@ onMounted(connect)
   overscroll-behavior: contain;
 }
 
+.welcome-card {
+  padding: 16px;
+  margin-bottom: 16px;
+  border: 1px solid #e5e7eb;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 4px 14px rgb(31 41 55 / 6%);
+}
+
+.welcome-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.welcome-icon {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  color: #1989fa;
+  background: #eaf3ff;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.welcome-text h2 {
+  margin: 0;
+  color: #273142;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.welcome-text p {
+  margin: 4px 0 0;
+  color: #6b7280;
+  font-size: 12px;
+}
+
+.welcome-samples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.welcome-sample {
+  padding: 6px 12px;
+  border: 1px solid #e5e7eb;
+  border-radius: 999px;
+  color: #273142;
+  background: #f5f7fa;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.welcome-sample:active {
+  border-color: #bfdcff;
+  background: #eaf3ff;
+}
+
+.welcome-sample:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 .message-row {
   display: flex;
   margin-bottom: 14px;
@@ -267,13 +392,38 @@ onMounted(connect)
   cursor: pointer;
 }
 
+.quick-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 8px 12px 0;
+  border-top: 1px solid #ebedf0;
+  background: #fff;
+}
+
+.quick-chip {
+  flex: 0 0 auto;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 999px;
+  color: #1989fa;
+  background: #eaf3ff;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.quick-chip:active {
+  background: #d7e9ff;
+}
+
 .composer {
   display: flex;
   flex: 0 0 auto;
   align-items: flex-end;
   gap: 10px;
   padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
-  border-top: 1px solid #ebedf0;
   background: #fff;
 }
 
@@ -289,8 +439,10 @@ onMounted(connect)
 
 .send-button {
   flex: 0 0 auto;
-  width: 68px;
+  width: 44px;
   height: 44px;
+  padding: 0;
+  font-size: 13px;
 }
 
 @media (min-width: 721px) {

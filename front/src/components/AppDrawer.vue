@@ -14,6 +14,19 @@ const { menus, loaded, loadMenus, resetMenus } = useMenus()
 
 const loading = ref(false)
 
+/** 已折叠的一级菜单 ID，默认全部展开 */
+const collapsed = ref<Set<string>>(new Set())
+
+function toggleGroup(id: string) {
+  const next = new Set(collapsed.value)
+  if (next.has(id)) {
+    next.delete(id)
+  } else {
+    next.add(id)
+  }
+  collapsed.value = next
+}
+
 /** 抽屉打开时按需加载菜单 */
 async function ensureMenus() {
   if (loaded.value || loading.value) return
@@ -81,17 +94,49 @@ async function handleLogout() {
           <span>菜单加载中</span>
         </div>
 
-        <button
-          v-for="menu in menus"
-          :key="menu.id"
-          type="button"
-          class="drawer-item"
-          :class="{ 'drawer-item--active': isActive(menu.path) }"
-          @click="go(menu.path)"
-        >
-          <VanIcon :name="menu.icon || 'apps-o'" size="18" />
-          <span>{{ menu.name }}</span>
-        </button>
+        <div v-for="menu in menus" :key="menu.id" class="drawer-group">
+          <button
+            v-if="menu.children.length > 0"
+            type="button"
+            class="drawer-item drawer-item--group"
+            :aria-expanded="!collapsed.has(menu.id)"
+            @click="toggleGroup(menu.id)"
+          >
+            <VanIcon :name="menu.icon || 'apps-o'" size="18" />
+            <span class="drawer-item-label">{{ menu.name }}</span>
+            <VanIcon
+              name="arrow-down"
+              size="12"
+              class="drawer-chevron"
+              :class="{ 'drawer-chevron--collapsed': collapsed.has(menu.id) }"
+            />
+          </button>
+
+          <button
+            v-else
+            type="button"
+            class="drawer-item"
+            :class="{ 'drawer-item--active': isActive(menu.path) }"
+            @click="go(menu.path)"
+          >
+            <VanIcon :name="menu.icon || 'apps-o'" size="18" />
+            <span>{{ menu.name }}</span>
+          </button>
+
+          <div v-if="menu.children.length > 0 && !collapsed.has(menu.id)" class="drawer-children">
+            <button
+              v-for="child in menu.children"
+              :key="child.id"
+              type="button"
+              class="drawer-item drawer-item--child"
+              :class="{ 'drawer-item--active': isActive(child.path) }"
+              @click="go(child.path)"
+            >
+              <VanIcon :name="child.icon || 'apps-o'" size="16" />
+              <span>{{ child.name }}</span>
+            </button>
+          </div>
+        </div>
 
         <p v-if="!loading && menus.length === 0" class="drawer-empty">暂无可用菜单</p>
       </nav>
@@ -174,6 +219,39 @@ async function handleLogout() {
 
 .drawer-item + .drawer-item {
   margin-top: 4px;
+}
+
+.drawer-group + .drawer-group {
+  margin-top: 4px;
+}
+
+.drawer-item-label {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.drawer-chevron {
+  margin-left: auto;
+  color: #9ca3af;
+  transition: transform 0.18s ease;
+}
+
+.drawer-chevron--collapsed {
+  transform: rotate(-90deg);
+}
+
+.drawer-children {
+  padding-left: 14px;
+}
+
+.drawer-item--child {
+  padding: 10px 14px 10px 20px;
+  color: #4b5563;
+  font-size: 14px;
+}
+
+.drawer-item--child.drawer-item--active {
+  color: #1989fa;
 }
 
 .drawer-item--active {

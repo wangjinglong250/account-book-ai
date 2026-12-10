@@ -9,13 +9,16 @@ import java.time.OffsetDateTime;
 
 /**
  * 菜单实体，对应表 ams_menu。
- * 目前为扁平结构，暂不与用户关联。
+ * 支持两级菜单：parentId 为 0 表示一级菜单，暂不与用户关联。
  */
 @TableName("ams_menu")
 public class Menu implements Serializable {
 
     @TableId(type = IdType.ASSIGN_ID)
     private Long id;
+
+    /** 父菜单 ID，0 表示一级菜单 */
+    private Long parentId;
 
     private String menuCode;
 
@@ -41,6 +44,14 @@ public class Menu implements Serializable {
 
     public void setId(Long id) {
         this.id = id;
+    }
+
+    public Long getParentId() {
+        return parentId;
+    }
+
+    public void setParentId(Long parentId) {
+        this.parentId = parentId;
     }
 
     public String getMenuCode() {

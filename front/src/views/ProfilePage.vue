@@ -14,7 +14,7 @@ const avatarText = computed(() => (user.value?.userName || '?').slice(0, 1).toUp
   <main class="page">
     <header class="page-header">
       <AppMenuButton />
-      <h1>我的</h1>
+      <h1>基本信息</h1>
     </header>
 
     <section class="profile-card">
