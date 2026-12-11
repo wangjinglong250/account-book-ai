@@ -5,13 +5,10 @@ import account.ai.exception.BizException;
 import account.ai.model.User;
 import account.ai.model.dto.LoginRequest;
 import account.ai.model.dto.RegisterRequest;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.security.web.context.SecurityContextRepository;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -26,9 +23,7 @@ class AuthServiceTest {
 
     private UserMapper userMapper;
     private CaptchaService captchaService;
-    private SecurityContextRepository securityContextRepository;
-    private HttpServletRequest servletRequest;
-    private HttpServletResponse servletResponse;
+    private TokenService tokenService;
     private AuthService authService;
     private final PasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
 
@@ -36,14 +31,12 @@ class AuthServiceTest {
     void setUp() {
         userMapper = mock(UserMapper.class);
         captchaService = mock(CaptchaService.class);
-        securityContextRepository = mock(SecurityContextRepository.class);
-        servletRequest = mock(HttpServletRequest.class);
-        servletResponse = mock(HttpServletResponse.class);
-        authService = new AuthService(userMapper, passwordEncoder, captchaService, securityContextRepository);
+        tokenService = mock(TokenService.class);
+        authService = new AuthService(userMapper, passwordEncoder, captchaService, tokenService);
     }
 
     @Test
-    void 注册成功应保存BCrypt密码并返回用户信息() {
+    void 注册成功应保存BCrypt密码并签发令牌() {
         when(captchaService.validate("cid", "3")).thenReturn(true);
         when(userMapper.selectCount(any())).thenReturn(0L);
         when(userMapper.insert(any(User.class))).thenAnswer(invocation -> {
@@ -51,15 +44,16 @@ class AuthServiceTest {
             user.setId(123456789L);
             return 1;
         });
+        when(tokenService.issue(any())).thenReturn("token-abc");
 
         var response = authService.register(
-                new RegisterRequest("tester", "13800138000", "password123", "password123", "cid", "3"),
-                servletRequest, servletResponse);
+                new RegisterRequest("tester", "13800138000", "password123", "password123", "cid", "3"));
 
-        assertEquals("123456789", response.id());
-        assertEquals("tester", response.userName());
+        assertEquals("token-abc", response.token());
+        assertEquals("123456789", response.user().id());
+        assertEquals("tester", response.user().userName());
         assertTrue(passwordEncoder.matches("password123", capturedPassword()));
-        verify(securityContextRepository).saveContext(any(), any(), any());
+        verify(tokenService).issue(any());
     }
 
     @Test
@@ -67,10 +61,9 @@ class AuthServiceTest {
         when(captchaService.validate("cid", "3")).thenReturn(true);
 
         BizException exception = assertThrows(BizException.class, () -> authService.register(
-                new RegisterRequest("tester", "13800138000", "password123", "password456", "cid", "3"),
-                servletRequest, servletResponse));
+                new RegisterRequest("tester", "13800138000", "password123", "password456", "cid", "3")));
 
-        assertEquals("VALIDATION_ERROR", exception.getCode());
+        assertEquals(400, exception.getCode());
         verify(userMapper, never()).insert(any(User.class));
     }
 
@@ -80,10 +73,9 @@ class AuthServiceTest {
         when(userMapper.selectCount(any())).thenReturn(1L);
 
         BizException exception = assertThrows(BizException.class, () -> authService.register(
-                new RegisterRequest("tester", "13800138000", "password123", "password123", "cid", "3"),
-                servletRequest, servletResponse));
+                new RegisterRequest("tester", "13800138000", "password123", "password123", "cid", "3")));
 
-        assertEquals("USER_EXISTS", exception.getCode());
+        assertEquals(409, exception.getCode());
         verify(userMapper, never()).insert(any(User.class));
     }
 
@@ -92,10 +84,9 @@ class AuthServiceTest {
         when(captchaService.validate("cid", "wrong")).thenReturn(false);
 
         BizException exception = assertThrows(BizException.class, () -> authService.register(
-                new RegisterRequest("tester", "13800138000", "password123", "password123", "cid", "wrong"),
-                servletRequest, servletResponse));
+                new RegisterRequest("tester", "13800138000", "password123", "password123", "cid", "wrong")));
 
-        assertEquals("CAPTCHA_INVALID", exception.getCode());
+        assertEquals(400, exception.getCode());
     }
 
     @Test
@@ -104,10 +95,9 @@ class AuthServiceTest {
         when(userMapper.selectOne(any())).thenReturn(null);
 
         BizException exception = assertThrows(BizException.class, () -> authService.login(
-                new LoginRequest("13800138000", "password123", "cid", "3"),
-                servletRequest, servletResponse));
+                new LoginRequest("13800138000", "password123", "cid", "3")));
 
-        assertEquals("BAD_CREDENTIALS", exception.getCode());
+        assertEquals(401, exception.getCode());
     }
 
     @Test
@@ -122,14 +112,13 @@ class AuthServiceTest {
         when(userMapper.selectOne(any())).thenReturn(user);
 
         BizException exception = assertThrows(BizException.class, () -> authService.login(
-                new LoginRequest("13800138000", "password123", "cid", "3"),
-                servletRequest, servletResponse));
+                new LoginRequest("13800138000", "password123", "cid", "3")));
 
-        assertEquals("BAD_CREDENTIALS", exception.getCode());
+        assertEquals(401, exception.getCode());
     }
 
     @Test
-    void 登录成功应建立会话() {
+    void 登录成功应签发令牌() {
         User user = new User();
         user.setId(1L);
         user.setUserName("tester");
@@ -138,13 +127,14 @@ class AuthServiceTest {
 
         when(captchaService.validate("cid", "3")).thenReturn(true);
         when(userMapper.selectOne(any())).thenReturn(user);
+        when(tokenService.issue(any())).thenReturn("token-xyz");
 
         var response = authService.login(
-                new LoginRequest("13800138000", "password123", "cid", "3"),
-                servletRequest, servletResponse);
+                new LoginRequest("13800138000", "password123", "cid", "3"));
 
-        assertEquals("1", response.id());
-        verify(securityContextRepository).saveContext(any(), any(), any());
+        assertEquals("token-xyz", response.token());
+        assertEquals("1", response.user().id());
+        verify(tokenService).issue(any());
     }
 
     /** 从注册调用中捕获真正落库的密码哈希 */

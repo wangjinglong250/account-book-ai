@@ -1,6 +1,6 @@
 import { computed, reactive, readonly } from 'vue'
 import * as authApi from '../api/auth'
-import { clearCsrfToken, fetchCsrfToken, isApiError } from '../api/http'
+import { clearAuthToken, getAuthToken, isApiError, setAuthToken } from '../api/http'
 import type { AuthUser, LoginPayload, RegisterPayload } from '../types/auth'
 
 interface AuthState {
@@ -17,24 +17,23 @@ const state = reactive<AuthState>({
 
 let mePromise: Promise<AuthUser | null> | null = null
 
-/** 认证状态变化后令牌会更新，丢弃旧令牌并预取新令牌 */
-async function refreshCsrf() {
-  clearCsrfToken()
-  try {
-    await fetchCsrfToken(true)
-  } catch {
-    // 预取失败不影响主流程，下次 POST 时会再次获取
-  }
-}
-
-/** 查询当前用户；401 视为未登录，并发调用共用同一个请求 */
+/** 查询当前用户；没有令牌或返回 401 时视为未登录，并发调用共用同一个请求 */
 function fetchMe(): Promise<AuthUser | null> {
   if (mePromise) return mePromise
+
+  if (!getAuthToken()) {
+    state.user = null
+    state.initialized = true
+    return Promise.resolve(null)
+  }
+
   mePromise = (async () => {
     try {
       state.user = await authApi.getMe()
     } catch (error) {
       if (isApiError(error) && error.status === 401) {
+        // 令牌已过期或被注销，清除本地令牌
+        clearAuthToken()
         state.user = null
       } else {
         throw error
@@ -49,16 +48,18 @@ function fetchMe(): Promise<AuthUser | null> {
 }
 
 async function login(payload: LoginPayload) {
-  state.user = await authApi.login(payload)
+  const session = await authApi.login(payload)
+  setAuthToken(session.token)
+  state.user = session.user
   state.initialized = true
-  await refreshCsrf()
   return state.user
 }
 
 async function register(payload: RegisterPayload) {
-  state.user = await authApi.register(payload)
+  const session = await authApi.register(payload)
+  setAuthToken(session.token)
+  state.user = session.user
   state.initialized = true
-  await refreshCsrf()
   return state.user
 }
 
@@ -68,12 +69,12 @@ async function logout() {
   } finally {
     // 无论后端是否成功，前端都清空登录状态
     clearAuth()
-    await refreshCsrf()
   }
 }
 
-/** 本地清空登录状态（如接口返回 401 时） */
+/** 本地清空登录状态与令牌（如接口返回 401 时） */
 function clearAuth() {
+  clearAuthToken()
   state.user = null
   state.initialized = true
 }

@@ -12,18 +12,14 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
-import org.springframework.security.web.context.SecurityContextRepository;
-import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
-import org.springframework.security.web.csrf.CsrfException;
-import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 
 /**
- * Spring Security 配置：基于会话 Cookie 的认证 + CSRF 防护。
- * 前端通过 GET /api/auth/csrf 获取 headerName/token，并在写请求中携带。
+ * Spring Security 配置：基于 Redis 访问令牌的无状态认证。
+ * 客户端在 Authorization 头携带 Bearer 令牌；服务端不创建会话，任何实例都能独立校验。
  */
 @Configuration
 @EnableWebSecurity
@@ -35,30 +31,19 @@ public class SecurityConfig {
     }
 
     @Bean
-    public SecurityContextRepository securityContextRepository() {
-        return new HttpSessionSecurityContextRepository();
-    }
-
-    @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http,
-                                                   SecurityContextRepository securityContextRepository) throws Exception {
-        CookieCsrfTokenRepository csrfTokenRepository = CookieCsrfTokenRepository.withHttpOnlyFalse();
-        CsrfTokenRequestAttributeHandler csrfTokenHandler = new CsrfTokenRequestAttributeHandler();
-        // 置空属性名以立即加载令牌，便于控制器注入 CsrfToken
-        csrfTokenHandler.setCsrfRequestAttributeName(null);
-
+                                                   TokenAuthenticationFilter tokenAuthenticationFilter) throws Exception {
         http
-                .csrf(csrf -> csrf
-                        .csrfTokenRepository(csrfTokenRepository)
-                        .csrfTokenRequestHandler(csrfTokenHandler))
-                .securityContext(context -> context.securityContextRepository(securityContextRepository))
+                // 令牌放在请求头而非 Cookie 中，不存在 CSRF 攻击面
+                .csrf(AbstractHttpConfigurer::disable)
                 .requestCache(AbstractHttpConfigurer::disable)
                 .formLogin(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .logout(AbstractHttpConfigurer::disable)
-                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .addFilterBefore(tokenAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/auth/captcha", "/api/auth/csrf", "/api/auth/register", "/api/auth/login").permitAll()
+                        .requestMatchers("/api/auth/captcha", "/api/auth/register", "/api/auth/login").permitAll()
                         .requestMatchers("/actuator/health/**", "/actuator/info",
                                 "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .requestMatchers("/api/**").authenticated()
@@ -66,13 +51,8 @@ public class SecurityConfig {
                 .exceptionHandling(handler -> handler
                         .authenticationEntryPoint((request, response, authException) ->
                                 writeJson(response, HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "请先登录"))
-                        .accessDeniedHandler((request, response, accessDeniedException) -> {
-                            if (accessDeniedException instanceof CsrfException) {
-                                writeJson(response, HttpStatus.FORBIDDEN, "CSRF_INVALID", "CSRF 令牌无效，请刷新后重试");
-                            } else {
-                                writeJson(response, HttpStatus.FORBIDDEN, "FORBIDDEN", "没有访问权限");
-                            }
-                        }));
+                        .accessDeniedHandler((request, response, accessDeniedException) ->
+                                writeJson(response, HttpStatus.FORBIDDEN, "FORBIDDEN", "没有访问权限")));
 
         return http.build();
     }

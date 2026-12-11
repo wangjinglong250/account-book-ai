@@ -1,4 +1,5 @@
 import { onBeforeUnmount, readonly, ref } from 'vue'
+import { getAuthToken } from '../api/http'
 import { chatConfig } from '../config/chat'
 import type {
   ChatMessage,
@@ -127,10 +128,13 @@ export function useChatStream() {
     }
 
     const payload: SendMessagePayload = { content: text, clientMessageId }
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+    const token = getAuthToken()
+    if (token) headers.Authorization = `Bearer ${token}`
     try {
       const response = await fetch(chatConfig.sendUrl, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         credentials: chatConfig.withCredentials ? 'include' : 'same-origin',
         body: JSON.stringify(payload),
       })

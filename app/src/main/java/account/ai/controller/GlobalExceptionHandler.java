@@ -21,7 +21,8 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(BizException.class)
     public ResponseEntity<ApiErrorResponse> handleBizException(BizException e) {
         log.warn("业务处理失败: code={}, status={}, message={}", e.getCode(), e.getStatus().value(), e.getMessage());
-        return ResponseEntity.status(e.getStatus()).body(new ApiErrorResponse(e.getCode(), e.getMessage()));
+        return ResponseEntity.status(e.getStatus())
+                .body(new ApiErrorResponse(String.valueOf(e.getCode()), e.getMessage()));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

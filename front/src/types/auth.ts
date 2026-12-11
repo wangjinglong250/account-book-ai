@@ -5,10 +5,10 @@ export interface AuthUser {
   mobile: string
 }
 
-/** CSRF 令牌信息 */
-export interface CsrfToken {
-  headerName: string
+/** 登录/注册成功后的会话：访问令牌与用户信息 */
+export interface AuthSession {
   token: string
+  user: AuthUser
 }
 
 /** 算术验证码 */
@@ -43,7 +43,6 @@ export type ApiErrorCode =
   | 'USER_EXISTS'
   | 'BAD_CREDENTIALS'
   | 'UNAUTHORIZED'
-  | 'CSRF_INVALID'
   | 'NETWORK_ERROR'
   | 'UNKNOWN_ERROR'
 

@@ -1,8 +1,8 @@
-import type { ApiErrorBody, CsrfToken } from '../types/auth'
+import type { ApiErrorBody } from '../types/auth'
 
 /** 认证相关请求统一走相对路径，开发环境由 Vite 代理转发，保证同源 */
 const API_PREFIX = '/api'
-const CSRF_PATH = '/auth/csrf'
+const TOKEN_STORAGE_KEY = 'account-book-token'
 
 /** 带错误码、提示信息和 HTTP 状态码的请求错误 */
 export class ApiError extends Error {
@@ -21,11 +21,63 @@ export function isApiError(error: unknown): error is ApiError {
   return error instanceof ApiError
 }
 
-let csrfToken: CsrfToken | null = null
-let csrfPromise: Promise<CsrfToken> | null = null
+// undefined 表示尚未从本地存储读取，null 表示确实没有令牌
+let authToken: string | null | undefined
 
 function buildUrl(path: string) {
   return `${API_PREFIX}${path.startsWith('/') ? path : `/${path}`}`
+}
+
+/** 读取访问令牌，首次调用时从 localStorage 恢复，刷新页面后仍保持登录 */
+export function getAuthToken(): string | null {
+  if (authToken === undefined) {
+    try {
+      authToken = localStorage.getItem(TOKEN_STORAGE_KEY)
+    } catch {
+      authToken = null
+    }
+  }
+  return authToken
+}
+
+/** 保存访问令牌 */
+export function setAuthToken(token: string) {
+  authToken = token
+  try {
+    localStorage.setItem(TOKEN_STORAGE_KEY, token)
+  } catch {
+    // 隐私模式等场景无法持久化，仅保留内存中的令牌
+  }
+}
+
+/** 清除访问令牌（退出登录或令牌失效） */
+export function clearAuthToken() {
+  authToken = null
+  try {
+    localStorage.removeItem(TOKEN_STORAGE_KEY)
+  } catch {
+    // 忽略存储异常
+  }
+}
+
+/** 令牌失效时的回调，由应用入口注册（避免 http 层直接依赖路由） */
+let unauthorizedHandler: (() => void) | null = null
+
+export function setUnauthorizedHandler(handler: () => void) {
+  unauthorizedHandler = handler
+}
+
+/** 登录、注册返回的 401 表示账号或密码错误，不能当作令牌失效处理；退出接口由调用方自行跳转 */
+function isAuthEntryRequest(path: string) {
+  const normalized = path.startsWith('/') ? path : `/${path}`
+  return normalized === '/auth/login' || normalized === '/auth/register' || normalized === '/auth/logout'
+}
+
+/** 接口返回 401：清除本地令牌并通知上层跳转登录 */
+function handleUnauthorized(path: string) {
+  if (isAuthEntryRequest(path) || !getAuthToken()) return
+  clearAuthToken()
+  unauthorizedHandler?.()
 }
 
 /** 解析错误响应，尽量取出后端返回的 code/message */
@@ -46,51 +98,9 @@ async function toApiError(response: Response): Promise<ApiError> {
 /** 发起 fetch，网络异常统一转换为 ApiError */
 async function rawFetch(url: string, init: RequestInit) {
   try {
-    return await fetch(url, { ...init, credentials: 'include' })
+    return await fetch(url, init)
   } catch {
     throw new ApiError('NETWORK_ERROR', '网络异常，请稍后重试', 0)
-  }
-}
-
-/** 获取 CSRF 令牌；force 为 true 时忽略缓存重新获取，并发调用共用同一个请求 */
-export function fetchCsrfToken(force = false): Promise<CsrfToken> {
-  if (!force && csrfToken) return Promise.resolve(csrfToken)
-  if (!force && csrfPromise) return csrfPromise
-
-  const promise = (async () => {
-    const response = await rawFetch(buildUrl(CSRF_PATH), {
-      method: 'GET',
-      headers: { Accept: 'application/json' },
-    })
-    if (!response.ok) throw await toApiError(response)
-    const token = (await response.json()) as CsrfToken
-    csrfToken = token
-    return token
-  })()
-
-  csrfPromise = promise
-  promise
-    .catch(() => {
-      // 失败时由调用方处理，这里仅避免未处理的 Promise 拒绝
-    })
-    .finally(() => {
-      if (csrfPromise === promise) csrfPromise = null
-    })
-  return promise
-}
-
-/** 清空缓存的 CSRF 令牌（登录、注册、退出后令牌会变化） */
-export function clearCsrfToken() {
-  csrfToken = null
-}
-
-/** 返回可附加到请求上的 CSRF 头，获取失败时返回空对象 */
-export async function getCsrfHeaders(): Promise<Record<string, string>> {
-  try {
-    const { headerName, token } = await fetchCsrfToken()
-    return { [headerName]: token }
-  } catch {
-    return {}
   }
 }
 
@@ -99,34 +109,25 @@ export interface RequestOptions {
   body?: unknown
 }
 
-/** 通用请求方法：自动附加 CSRF 头，CSRF 失效时刷新令牌重试一次 */
+/** 通用请求方法：自动附加 Bearer 令牌 */
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const method = options.method ?? 'GET'
-  const needCsrf = method !== 'GET'
+  const headers: Record<string, string> = { Accept: 'application/json' }
+  if (options.body !== undefined) headers['Content-Type'] = 'application/json'
 
-  async function send(forceCsrf: boolean) {
-    const headers: Record<string, string> = { Accept: 'application/json' }
-    if (options.body !== undefined) headers['Content-Type'] = 'application/json'
-    if (needCsrf) {
-      const { headerName, token } = await fetchCsrfToken(forceCsrf)
-      headers[headerName] = token
-    }
-    return rawFetch(buildUrl(path), {
-      method,
-      headers,
-      body: options.body === undefined ? undefined : JSON.stringify(options.body),
-    })
-  }
+  const token = getAuthToken()
+  if (token) headers.Authorization = `Bearer ${token}`
 
-  let response = await send(false)
+  const response = await rawFetch(buildUrl(path), {
+    method,
+    headers,
+    body: options.body === undefined ? undefined : JSON.stringify(options.body),
+  })
+
   if (!response.ok) {
-    let error = await toApiError(response)
-    // CSRF 令牌失效：强制刷新后重试一次
-    if (needCsrf && error.status === 403 && error.code === 'CSRF_INVALID') {
-      response = await send(true)
-      if (!response.ok) error = await toApiError(response)
-    }
-    if (!response.ok) throw error
+    const error = await toApiError(response)
+    if (error.status === 401) handleUnauthorized(path)
+    throw error
   }
 
   if (response.status === 204) return undefined as T

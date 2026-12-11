@@ -1,9 +1,7 @@
 package account.ai.model;
 
-import java.io.Serializable;
-
 /**
- * 会话中保存的登录用户信息，实现 Serializable 以兼容会话序列化。
+ * 登录用户信息，随访问令牌一起存放在 Redis 中。
  */
-public record UserPrincipal(String id, String userName, String mobile) implements Serializable {
+public record UserPrincipal(String id, String userName, String mobile) {
 }

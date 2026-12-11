@@ -5,6 +5,13 @@ spring:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/account_book}
     username: ${DB_USERNAME:postgres}
     password: ${DB_PASSWORD:123456}
+  # 访问令牌存放在 Redis，所有实例共享；不再依赖本地会话
+  # 需要密码时通过环境变量 SPRING_DATA_REDIS_PASSWORD 配置
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      database: ${REDIS_DATABASE:0}
   flyway:
     enabled: true
   ai:
@@ -15,9 +22,11 @@ spring:
 
 server:
   port: ${SERVER_PORT:8810}
-  servlet:
-    session:
-      timeout: 12h
+
+# 访问令牌有效期，默认 7 天，每次访问自动续期
+auth:
+  token:
+    ttl: ${AUTH_TOKEN_TTL:7d}
 
 management:
   endpoints:
@@ -34,9 +43,6 @@ springdoc:
     path: /v3/api-docs
   swagger-ui:
     path: /swagger-ui.html
-
-redisson:
-  address: ${REDIS_URL:redis://localhost:6379}
 
 # MyBatis SQL 交由 SLF4J/Logback 输出，Mapper 包的 DEBUG 日志包含 SQL、参数和结果
 mybatis-plus:

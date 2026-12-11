@@ -1,19 +1,19 @@
 import { request } from './http'
-import type { AuthUser, Captcha, LoginPayload, RegisterPayload } from '../types/auth'
+import type { AuthSession, AuthUser, Captcha, LoginPayload, RegisterPayload } from '../types/auth'
 
 /** 获取算术验证码 */
 export function getCaptcha() {
   return request<Captcha>('/auth/captcha')
 }
 
-/** 注册，成功后后端即视为已登录 */
+/** 注册，成功后返回访问令牌 */
 export function register(payload: RegisterPayload) {
-  return request<AuthUser>('/auth/register', { method: 'POST', body: payload })
+  return request<AuthSession>('/auth/register', { method: 'POST', body: payload })
 }
 
-/** 登录 */
+/** 登录，成功后返回访问令牌 */
 export function login(payload: LoginPayload) {
-  return request<AuthUser>('/auth/login', { method: 'POST', body: payload })
+  return request<AuthSession>('/auth/login', { method: 'POST', body: payload })
 }
 
 /** 退出登录 */
