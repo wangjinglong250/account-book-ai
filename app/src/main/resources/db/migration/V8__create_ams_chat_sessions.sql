@@ -10,7 +10,8 @@ CREATE TABLE ams_chat_sessions
     created_at    TIMESTAMPTZ  NOT NULL DEFAULT now(),
     updated_at    TIMESTAMPTZ  NOT NULL DEFAULT now(),
     CONSTRAINT pk_ams_chat_sessions PRIMARY KEY (id),
-    CONSTRAINT ck_ams_chat_sessions_status CHECK (status IN ('ACTIVE', 'ARCHIVED'))
+    CONSTRAINT ck_ams_chat_sessions_status CHECK (status IN ('ACTIVE', 'ARCHIVED')),
+    CONSTRAINT uk_ams_chat_sessions_user_id UNIQUE (user_id)
 );
 
 COMMENT ON TABLE ams_chat_sessions IS 'RAG 聊天会话表';

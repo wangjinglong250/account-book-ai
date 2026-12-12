@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { Button as VanButton, Field as VanField, Loading as VanLoading, Tag as VanTag } from 'vant'
+import { Button as VanButton, Field as VanField, Icon as VanIcon, Loading as VanLoading, Tag as VanTag } from 'vant'
+import { getOrCreateChatSession } from '../api/chat'
 import { useAuth } from '../composables/useAuth'
 import { useChatStream } from '../composables/useChatStream'
 import AppMenuButton from '../components/AppMenuButton.vue'
@@ -9,8 +10,32 @@ import type { ChatMessage, ConnectionState } from '../types/chat'
 const { user } = useAuth()
 const draft = ref('')
 const sending = ref(false)
+const historyLoading = ref(false)
+const historyError = ref('')
 const messageList = ref<HTMLElement | null>(null)
-const { messages, connectionState, connectionError, connect, reconnect, sendMessage } = useChatStream()
+const { messages, connectionState, connectionError, connect, reconnect, setHistory, sendMessage, appendLocalMessage } = useChatStream()
+/** 是否加载到过真实历史消息（用于区分空态卡片与本地欢迎语） */
+const hasRealHistory = ref(false)
+
+/** 距离底部小于该阈值视为「贴底」，新消息会自动跟随滚动 */
+const BOTTOM_THRESHOLD = 80
+/** 用户是否停留在底部附近 */
+const stickyToBottom = ref(true)
+/** 离开底部期间累积的新消息数，用于角标提示 */
+const unreadCount = ref(0)
+const showBackToBottom = computed(() => !stickyToBottom.value)
+
+function isAtBottom() {
+  const el = messageList.value
+  if (!el) return true
+  return el.scrollHeight - el.scrollTop - el.clientHeight < BOTTOM_THRESHOLD
+}
+
+function handleScroll() {
+  const atBottom = isAtBottom()
+  stickyToBottom.value = atBottom
+  if (atBottom) unreadCount.value = 0
+}
 
 const stateLabels: Record<ConnectionState, string> = {
   unconfigured: '后端未配置',
@@ -30,6 +55,8 @@ const stateType = computed(() => {
 })
 
 const isConnecting = computed(() => ['connecting', 'reconnecting'].includes(connectionState.value))
+/** 仅在建立连接、流式接收或异常时展示状态，空闲时不占位 */
+const showConnectionTag = computed(() => ['connecting', 'reconnecting', 'connected', 'error'].includes(connectionState.value))
 const canReconnect = computed(() => ['error', 'closed', 'reconnecting'].includes(connectionState.value))
 
 /** 空态示例，点击直接发送 */
@@ -42,13 +69,54 @@ const quickActions = [
   { label: '预算提醒', text: '我的预算还剩多少' },
 ]
 
+/** 距上次进入聊天页超过该间隔（2 小时），再次进入时触发欢迎语 */
+const WELCOME_THRESHOLD_MS = 2 * 60 * 60 * 1000
+/** 记录上次进入聊天页的活跃时间（localStorage，纯前端判定，不存库） */
+const LAST_ACTIVE_KEY = 'ams_chat_last_active_at'
+
+/** 随机选一句欢迎语，带用户名；未取到用户名时兜底为「你」 */
+function buildGreeting(userName?: string): string {
+  const who = userName && userName.trim() ? userName : '你'
+  const templates = [
+    `${who}，好久不见～今天有什么收支要记录吗？`,
+    `${who}，欢迎回来！告诉我你的花销，我来帮你理清楚`,
+    `嘿${who}，想看看最近的账单，还是记一笔新的？`,
+    `${who}，我在呢～直接说金额和用途就行`,
+  ]
+  return templates[Math.floor(Math.random() * templates.length)] ?? `${who}，欢迎回来！`
+}
+
+/**
+ * 进入聊天页后判定是否需要欢迎语：
+ * - 首次进入（无记录）→ 欢迎
+ * - 距上次活跃超过阈值 → 欢迎
+ * - 站内短时间切换回来（间隔 < 阈值）→ 不欢迎
+ * 判定后立即刷新活跃时间，保证下次判定准确。
+ */
+function maybeGreet() {
+  const now = Date.now()
+  const lastActive = Number(localStorage.getItem(LAST_ACTIVE_KEY))
+  const shouldGreet = Number.isNaN(lastActive) || now - lastActive > WELCOME_THRESHOLD_MS
+  localStorage.setItem(LAST_ACTIVE_KEY, String(now))
+  if (!shouldGreet) return
+  appendLocalMessage({
+    id: `welcome-${now}`,
+    role: 'assistant',
+    content: buildGreeting(user.value?.userName),
+    createdAt: new Date().toISOString(),
+    status: 'sent',
+  })
+}
+
 async function scrollToBottom() {
   await nextTick()
   if (messageList.value) messageList.value.scrollTop = messageList.value.scrollHeight
+  stickyToBottom.value = true
+  unreadCount.value = 0
 }
 
 async function submit(content: string) {
-  if (!content || sending.value) return
+  if (!content || sending.value || historyLoading.value) return
 
   sending.value = true
   await sendMessage(content)
@@ -86,8 +154,41 @@ function handleKeydown(event: KeyboardEvent) {
   }
 }
 
-watch(() => messages.value.length, scrollToBottom)
-onMounted(connect)
+async function loadSessionHistory() {
+  historyLoading.value = true
+  historyError.value = ''
+  try {
+    const history = await getOrCreateChatSession()
+    setHistory(history.messages.map((message) => ({
+      id: message.id,
+      role: message.role,
+      content: message.content,
+      createdAt: message.createdAt,
+      status: 'sent',
+    })))
+    hasRealHistory.value = history.messages.length > 0
+    await scrollToBottom()
+  } catch (error) {
+    historyError.value = error instanceof Error ? error.message : '会话和历史消息加载失败'
+  } finally {
+    historyLoading.value = false
+  }
+}
+
+watch(() => messages.value.length, (newLen, oldLen) => {
+  // 仅当用户贴底时才自动跟随滚动；向上翻看历史时不抢焦点，只累加未读
+  if (stickyToBottom.value) {
+    void scrollToBottom()
+  } else if (newLen > oldLen) {
+    unreadCount.value += newLen - oldLen
+  }
+})
+onMounted(async () => {
+  await loadSessionHistory()
+  // 欢迎语不依赖历史加载是否成功：后端异常时也先问候，避免页面空白
+  maybeGreet()
+  connect()
+})
 </script>
 
 <template>
@@ -100,7 +201,7 @@ onMounted(connect)
           <p>{{ user ? `${user.userName}，` : '' }}描述你的收支，我来帮你整理</p>
         </div>
       </div>
-      <div class="connection-status">
+      <div v-if="showConnectionTag" class="connection-status">
         <VanLoading v-if="isConnecting" size="14" color="#ed6a0c" />
         <VanTag :type="stateType" round>{{ stateLabels[connectionState] }}</VanTag>
       </div>
@@ -111,8 +212,17 @@ onMounted(connect)
       <VanButton v-if="canReconnect" size="mini" plain type="primary" @click="reconnect">重新连接</VanButton>
     </div>
 
-    <section ref="messageList" class="message-list" aria-live="polite">
-      <div v-if="messages.length === 0" class="welcome-card">
+    <div v-if="historyError" class="connection-notice">
+      <span>{{ historyError }}</span>
+      <VanButton size="mini" plain type="primary" @click="loadSessionHistory">重试</VanButton>
+    </div>
+
+    <div class="message-list-wrapper">
+    <section ref="messageList" class="message-list" aria-live="polite" @scroll="handleScroll">
+      <div v-if="historyLoading" class="welcome-card">
+        <VanLoading size="24">正在加载会话和历史消息...</VanLoading>
+      </div>
+      <div v-else-if="!hasRealHistory" class="welcome-card">
         <div class="welcome-top">
           <span class="welcome-icon">AI</span>
           <div class="welcome-text">
@@ -126,7 +236,7 @@ onMounted(connect)
             :key="sample"
             type="button"
             class="welcome-sample"
-            :disabled="sending"
+            :disabled="sending || historyLoading"
             @click="handleSample(sample)"
           >
             {{ sample }}
@@ -149,6 +259,17 @@ onMounted(connect)
         </div>
       </article>
     </section>
+    <button
+      v-show="showBackToBottom"
+      type="button"
+      class="back-to-bottom"
+      :aria-label="unreadCount > 0 ? `回到底部，有 ${unreadCount} 条新消息` : '回到底部'"
+      @click="scrollToBottom"
+    >
+      <VanIcon name="arrow-down" />
+      <span v-if="unreadCount > 0" class="back-to-bottom__badge">{{ unreadCount > 99 ? '99+' : unreadCount }}</span>
+    </button>
+    </div>
 
     <div class="quick-actions" aria-label="快捷指令">
       <button
@@ -171,7 +292,7 @@ onMounted(connect)
         autosize
         maxlength="500"
         placeholder="例如：午餐花了 28 元"
-        :disabled="sending"
+        :disabled="sending || historyLoading"
         @keydown="handleKeydown"
       />
       <VanButton
@@ -179,7 +300,7 @@ onMounted(connect)
         type="primary"
         round
         :loading="sending"
-        :disabled="!draft.trim()"
+        :disabled="!draft.trim() || historyLoading"
         @click="handleSend"
       >
         发送
@@ -196,8 +317,8 @@ onMounted(connect)
   height: 100vh;
   height: 100dvh;
   margin: 0 auto;
-  background: #f5f7fa;
-  box-shadow: 0 0 30px rgb(31 41 55 / 6%);
+  background: var(--theme-bg);
+  box-shadow: 0 0 30px rgb(80 60 40 / 6%);
 }
 
 .chat-header {
@@ -206,8 +327,8 @@ onMounted(connect)
   align-items: center;
   justify-content: space-between;
   padding: calc(16px + env(safe-area-inset-top)) 18px 14px;
-  color: #fff;
-  background: linear-gradient(135deg, #1989fa, #4f7cff);
+  color: var(--theme-text);
+  background: linear-gradient(135deg, var(--theme-header-from), var(--theme-header-to));
 }
 
 .chat-header h1 {
@@ -218,7 +339,7 @@ onMounted(connect)
 
 .chat-header p {
   margin: 5px 0 0;
-  color: rgb(255 255 255 / 78%);
+  color: var(--theme-text-2);
   font-size: 12px;
 }
 
@@ -234,8 +355,8 @@ onMounted(connect)
 }
 
 .chat-menu-button {
-  color: #fff;
-  background: rgb(255 255 255 / 14%);
+  color: var(--theme-text);
+  background: rgb(61 46 31 / 10%);
 }
 
 .connection-status {
@@ -257,9 +378,14 @@ onMounted(connect)
   font-size: 12px;
 }
 
-.message-list {
+.message-list-wrapper {
+  position: relative;
   flex: 1 1 auto;
   min-height: 0;
+}
+
+.message-list {
+  height: 100%;
   overflow-y: auto;
   padding: 18px 14px;
   scroll-behavior: smooth;
@@ -269,10 +395,10 @@ onMounted(connect)
 .welcome-card {
   padding: 16px;
   margin-bottom: 16px;
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--theme-border);
   border-radius: 16px;
-  background: #fff;
-  box-shadow: 0 4px 14px rgb(31 41 55 / 6%);
+  background: var(--theme-card);
+  box-shadow: 0 4px 14px rgb(80 60 40 / 8%);
 }
 
 .welcome-top {
@@ -289,22 +415,22 @@ onMounted(connect)
   width: 40px;
   height: 40px;
   border-radius: 50%;
-  color: #1989fa;
-  background: #eaf3ff;
+  color: var(--theme-primary);
+  background: var(--theme-primary-light);
   font-size: 13px;
   font-weight: 600;
 }
 
 .welcome-text h2 {
   margin: 0;
-  color: #273142;
+  color: var(--theme-text);
   font-size: 16px;
   font-weight: 600;
 }
 
 .welcome-text p {
   margin: 4px 0 0;
-  color: #6b7280;
+  color: var(--theme-text-2);
   font-size: 12px;
 }
 
@@ -317,17 +443,17 @@ onMounted(connect)
 
 .welcome-sample {
   padding: 6px 12px;
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--theme-border);
   border-radius: 999px;
-  color: #273142;
-  background: #f5f7fa;
+  color: var(--theme-text);
+  background: var(--theme-surface);
   font-size: 12px;
   cursor: pointer;
 }
 
 .welcome-sample:active {
-  border-color: #bfdcff;
-  background: #eaf3ff;
+  border-color: var(--theme-primary-border);
+  background: var(--theme-primary-light);
 }
 
 .welcome-sample:disabled {
@@ -353,19 +479,19 @@ onMounted(connect)
   max-width: 82%;
   padding: 10px 13px;
   border-radius: 16px;
-  box-shadow: 0 2px 8px rgb(31 41 55 / 6%);
+  box-shadow: 0 2px 8px rgb(80 60 40 / 8%);
 }
 
 .message-row--user .message-bubble {
-  color: #fff;
-  background: #1989fa;
+  color: var(--theme-text);
+  background: var(--theme-bubble-user);
   border-bottom-right-radius: 5px;
 }
 
 .message-row--assistant .message-bubble,
 .message-row--system .message-bubble {
-  color: #273142;
-  background: #fff;
+  color: #fff;
+  background: var(--theme-primary);
   border-bottom-left-radius: 5px;
 }
 
@@ -379,8 +505,8 @@ onMounted(connect)
 .message-meta {
   margin-top: 5px;
   text-align: right;
+  color: var(--theme-text-2);
   font-size: 11px;
-  opacity: 0.8;
 }
 
 .message-meta button {
@@ -398,8 +524,8 @@ onMounted(connect)
   gap: 8px;
   overflow-x: auto;
   padding: 8px 12px 0;
-  border-top: 1px solid #ebedf0;
-  background: #fff;
+  border-top: 1px solid var(--theme-border);
+  background: var(--theme-card);
 }
 
 .quick-chip {
@@ -407,15 +533,15 @@ onMounted(connect)
   padding: 6px 12px;
   border: 0;
   border-radius: 999px;
-  color: #1989fa;
-  background: #eaf3ff;
+  color: var(--theme-primary);
+  background: var(--theme-primary-light);
   font-size: 12px;
   white-space: nowrap;
   cursor: pointer;
 }
 
 .quick-chip:active {
-  background: #d7e9ff;
+  background: #d3e2c2;
 }
 
 .composer {
@@ -424,7 +550,7 @@ onMounted(connect)
   align-items: flex-end;
   gap: 10px;
   padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
-  background: #fff;
+  background: var(--theme-card);
 }
 
 .composer-field {
@@ -434,7 +560,7 @@ onMounted(connect)
   max-height: 122px;
   overflow-y: auto;
   border-radius: 18px;
-  background: #f5f7fa;
+  background: var(--theme-surface);
 }
 
 .send-button {
@@ -445,10 +571,50 @@ onMounted(connect)
   font-size: 13px;
 }
 
+.back-to-bottom {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: var(--theme-primary);
+  background: var(--theme-card);
+  box-shadow: 0 4px 14px rgb(80 60 40 / 18%);
+  cursor: pointer;
+  z-index: 2;
+  transition: transform 0.15s ease;
+}
+
+.back-to-bottom:active {
+  transform: scale(0.92);
+}
+
+.back-to-bottom__badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  color: #fff;
+  background: #ee0a24;
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+  box-sizing: border-box;
+}
+
 @media (min-width: 721px) {
   .chat-page {
-    border-right: 1px solid #ebedf0;
-    border-left: 1px solid #ebedf0;
+    border-right: 1px solid var(--theme-border);
+    border-left: 1px solid var(--theme-border);
   }
 }
 </style>

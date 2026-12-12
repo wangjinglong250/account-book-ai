@@ -1,3 +1,44 @@
+:root {
+  /* ===== 奶咖抹茶绿主题 ===== */
+
+  /* 主色：抹茶绿（配白字，对比度达标） */
+  --theme-primary: #628349;
+  --theme-primary-dark: #4f6a3a;
+  --theme-primary-light: #e6eed9;
+  --theme-primary-border: #a9c290;
+
+  /* 奶咖底色系 */
+  --theme-bg: #f3ece0;          /* 页面背景 */
+  --theme-card: #fffaf3;        /* 卡片 / 输入区（暖白） */
+  --theme-surface: #fbf6ec;     /* 次级表面（输入框、弱化底） */
+  --theme-bubble-user: #ece0cc; /* 用户气泡（奶茶米，配深字） */
+
+  /* 文字（暖棕系，替代冷灰黑） */
+  --theme-text: #3d2e1f;
+  --theme-text-2: #6f5d49;
+  --theme-text-3: #a39480;
+
+  /* 边框 / 分割 */
+  --theme-border: #e4d8c4;
+
+  /* 头部渐变（浅奶咖） */
+  --theme-header-from: #c9a98a;
+  --theme-header-to: #e6d4ba;
+
+  /* ===== 覆盖 Vant 默认变量，让组件自动跟随主题 ===== */
+  --van-primary-color: var(--theme-primary);
+  --van-success-color: var(--theme-primary);
+  --van-warning-color: #c88a4a;
+  --van-text-color: var(--theme-text);
+  --van-text-color-2: var(--theme-text-2);
+  --van-text-color-3: var(--theme-text-3);
+  --van-background: var(--theme-bg);
+  --van-background-2: var(--theme-surface);
+  --van-cell-background: var(--theme-card);
+  --van-border-color: var(--theme-border);
+  --van-active-color: var(--theme-primary-light);
+}
+
 * {
   box-sizing: border-box;
 }
@@ -13,8 +54,8 @@ body,
 
 body {
   overflow: hidden;
-  color: #1f2937;
-  background: #f5f7fa;
+  color: var(--theme-text);
+  background: var(--theme-bg);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
   -webkit-font-smoothing: antialiased;
 }

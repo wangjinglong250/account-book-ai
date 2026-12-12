@@ -350,22 +350,25 @@ public class LlmProviderRegistry {
     }
 
     private ProviderSnapshot loadProviderOrThrow(String providerId) {
-        if (providerRepository == null) {
-            return loadProviderFromPropertiesOrThrow(providerId);
+        // 数据库优先：存在且启用的 provider 配置优先使用，支持运行时动态切换
+        if (providerRepository != null) {
+            LlmProviderEntity entity = providerRepository.selectById(providerId);
+            if (entity != null && entity.isEnabled()) {
+                return new ProviderSnapshot(
+                    entity.getId(),
+                    entity.getBaseUrl(),
+                    encryptionService.decrypt(entity.getApiKeyNonce(), entity.getApiKeyCiphertext()),
+                    entity.getModel(),
+                    entity.getEmbeddingModel(),
+                    entity.getEmbeddingDimensions(),
+                    entity.isSupportsEmbedding(),
+                    entity.getTemperature()
+                );
+            }
+            // 配置文件兜底：数据库未配置或已停用时回退，避免本地开发被直接判死
+            log.info("[LlmProviderRegistry] Provider '{}' 未在数据库配置或已停用，回退到配置文件", providerId);
         }
-        LlmProviderEntity entity = Optional.ofNullable(providerRepository.selectById(providerId))
-            .filter(LlmProviderEntity::isEnabled)
-            .orElseThrow(() -> new IllegalArgumentException("Unknown LLM provider: " + providerId));
-        return new ProviderSnapshot(
-            entity.getId(),
-            entity.getBaseUrl(),
-            encryptionService.decrypt(entity.getApiKeyNonce(), entity.getApiKeyCiphertext()),
-            entity.getModel(),
-            entity.getEmbeddingModel(),
-            entity.getEmbeddingDimensions(),
-            entity.isSupportsEmbedding(),
-            entity.getTemperature()
-        );
+        return loadProviderFromPropertiesOrThrow(providerId);
     }
 
     private ProviderSnapshot loadProviderFromPropertiesOrThrow(String providerId) {

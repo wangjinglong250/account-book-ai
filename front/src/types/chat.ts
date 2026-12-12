@@ -20,15 +20,25 @@ export interface ChatMessage {
   clientMessageId?: string
 }
 
-export interface SseMessagePayload {
-  id?: string
-  role?: MessageRole
-  content: string
-  createdAt?: string
-  clientMessageId?: string
+export interface SendMessagePayload {
+  question: string
 }
 
-export interface SendMessagePayload {
+export interface ChatSession {
+  id: string
+  title: string
+}
+
+export interface ChatHistoryMessage {
+  id: string
+  role: MessageRole
   content: string
-  clientMessageId: string
+  messageOrder: number
+  completed: boolean
+  createdAt: string
+}
+
+export interface ChatSessionHistory {
+  session: ChatSession
+  messages: ChatHistoryMessage[]
 }

@@ -5,15 +5,15 @@
   height: 100dvh;
   margin: 0 auto;
   overflow-y: auto;
-  background: #f5f7fa;
-  box-shadow: 0 0 30px rgb(31 41 55 / 6%);
+  background: var(--theme-bg);
+  box-shadow: 0 0 30px rgb(80 60 40 / 6%);
   overscroll-behavior: contain;
 }
 
 .auth-header {
   padding: calc(40px + env(safe-area-inset-top)) 24px 56px;
-  color: #fff;
-  background: linear-gradient(135deg, #1989fa, #4f7cff);
+  color: var(--theme-text);
+  background: linear-gradient(135deg, var(--theme-header-from), var(--theme-header-to));
 }
 
 .auth-header h1 {
@@ -24,7 +24,7 @@
 
 .auth-header p {
   margin: 8px 0 0;
-  color: rgb(255 255 255 / 78%);
+  color: var(--theme-text-2);
   font-size: 13px;
 }
 
@@ -32,8 +32,8 @@
   margin: -32px 16px 0;
   padding: 12px 0 20px;
   border-radius: 16px;
-  background: #fff;
-  box-shadow: 0 6px 20px rgb(31 41 55 / 8%);
+  background: var(--theme-card);
+  box-shadow: 0 6px 20px rgb(80 60 40 / 8%);
   overflow: hidden;
 }
 
@@ -43,19 +43,19 @@
 
 .auth-footer {
   padding: 18px 16px calc(24px + env(safe-area-inset-bottom));
-  color: #6b7280;
+  color: var(--theme-text-2);
   font-size: 13px;
   text-align: center;
 }
 
 .auth-footer a {
-  color: #1989fa;
+  color: var(--theme-primary);
   text-decoration: none;
 }
 
 @media (min-width: 721px) {
   .auth-page {
-    border-right: 1px solid #ebedf0;
-    border-left: 1px solid #ebedf0;
+    border-right: 1px solid var(--theme-border);
+    border-left: 1px solid var(--theme-border);
   }
 }

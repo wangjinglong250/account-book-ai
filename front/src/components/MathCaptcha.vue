@@ -59,7 +59,7 @@ defineExpose({ refresh })
     title="点击刷新验证码"
     @click="refresh"
   >
-    <VanLoading v-if="loading" size="16" color="#1989fa" />
+    <VanLoading v-if="loading" size="16" color="#628349" />
     <span v-else-if="failed">获取失败，点击重试</span>
     <span v-else-if="expired">已过期，点击刷新</span>
     <span v-else>{{ question }}</span>
@@ -74,10 +74,10 @@ defineExpose({ refresh })
   min-width: 104px;
   height: 32px;
   padding: 0 10px;
-  border: 1px solid #d6e4ff;
+  border: 1px solid var(--theme-primary-border);
   border-radius: 8px;
-  color: #1989fa;
-  background: #f0f6ff;
+  color: var(--theme-primary);
+  background: var(--theme-primary-light);
   font-size: 14px;
   font-weight: 600;
   letter-spacing: 1px;

@@ -90,7 +90,7 @@ async function handleLogout() {
 
       <nav class="drawer-nav" aria-label="主菜单">
         <div v-if="loading" class="drawer-loading">
-          <VanLoading size="18" color="#1989fa" />
+          <VanLoading size="18" color="#628349" />
           <span>菜单加载中</span>
         </div>
 
@@ -153,7 +153,7 @@ async function handleLogout() {
   display: flex;
   flex-direction: column;
   height: 100%;
-  background: #fff;
+  background: var(--theme-card);
 }
 
 .drawer-header {
@@ -161,8 +161,8 @@ async function handleLogout() {
   align-items: center;
   gap: 12px;
   padding: calc(24px + env(safe-area-inset-top)) 18px 18px;
-  color: #fff;
-  background: linear-gradient(135deg, #1989fa, #4f7cff);
+  color: var(--theme-text);
+  background: linear-gradient(135deg, var(--theme-header-from), var(--theme-header-to));
 }
 
 .drawer-avatar {
@@ -173,8 +173,8 @@ async function handleLogout() {
   width: 46px;
   height: 46px;
   border-radius: 50%;
-  color: #1989fa;
-  background: #fff;
+  color: var(--theme-primary);
+  background: var(--theme-card);
   font-size: 20px;
   font-weight: 600;
 }
@@ -191,7 +191,7 @@ async function handleLogout() {
 
 .drawer-mobile {
   margin: 4px 0 0;
-  color: rgb(255 255 255 / 78%);
+  color: var(--theme-text-2);
   font-size: 12px;
 }
 
@@ -210,7 +210,7 @@ async function handleLogout() {
   padding: 13px 14px;
   border: 0;
   border-radius: 10px;
-  color: #273142;
+  color: var(--theme-text);
   background: transparent;
   font-size: 15px;
   text-align: left;
@@ -232,7 +232,7 @@ async function handleLogout() {
 
 .drawer-chevron {
   margin-left: auto;
-  color: #9ca3af;
+  color: var(--theme-text-3);
   transition: transform 0.18s ease;
 }
 
@@ -246,17 +246,17 @@ async function handleLogout() {
 
 .drawer-item--child {
   padding: 10px 14px 10px 20px;
-  color: #4b5563;
+  color: var(--theme-text-2);
   font-size: 14px;
 }
 
 .drawer-item--child.drawer-item--active {
-  color: #1989fa;
+  color: var(--theme-primary);
 }
 
 .drawer-item--active {
-  color: #1989fa;
-  background: #f0f6ff;
+  color: var(--theme-primary);
+  background: var(--theme-primary-light);
   font-weight: 600;
 }
 
@@ -266,13 +266,13 @@ async function handleLogout() {
   justify-content: center;
   gap: 8px;
   padding: 18px 0;
-  color: #6b7280;
+  color: var(--theme-text-2);
   font-size: 13px;
 }
 
 .drawer-empty {
   padding: 18px 0;
-  color: #9ca3af;
+  color: var(--theme-text-3);
   font-size: 13px;
   text-align: center;
 }
@@ -280,16 +280,16 @@ async function handleLogout() {
 .drawer-footer {
   flex: 0 0 auto;
   padding: 12px 16px calc(16px + env(safe-area-inset-bottom));
-  border-top: 1px solid #ebedf0;
+  border-top: 1px solid var(--theme-border);
 }
 
 .drawer-logout {
   width: 100%;
   padding: 11px 0;
-  border: 1px solid #ebedf0;
+  border: 1px solid var(--theme-border);
   border-radius: 10px;
   color: #ee0a24;
-  background: #fff;
+  background: var(--theme-card);
   font-size: 14px;
   cursor: pointer;
 }

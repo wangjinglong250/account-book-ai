@@ -21,6 +21,7 @@
         <springdoc.version>3.0.2</springdoc.version>
         <redisson.version>4.0.0</redisson.version>
         <mybatis-plus.version>3.5.19</mybatis-plus.version>
+        <hutool.version>5.8.46</hutool.version>
     </properties>
 
     <dependencyManagement>
